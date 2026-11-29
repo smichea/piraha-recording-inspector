@@ -11,6 +11,8 @@ const OP_FINISH = 3;
 const OP_FETCH = 4;
 const OP_MODEL = 5;
 const OP_WORDS = 6;
+const OP_EXPECT = 7;
+const OP_MODEL_PIECE = 8;
 
 /** Largest piece `push` accepts, in bytes. */
 export const MAX_PIECE = 8 * 1024 * 1024;
@@ -44,6 +46,13 @@ export class Core {
     this.#call(OP_START, encoder.encode(name));
   }
 
+  /** Say the file's size before the first piece, so that a FLAC or MP3 file is held without copies. */
+  expect(size) {
+    const bytes = new Uint8Array(8);
+    new DataView(bytes.buffer).setBigUint64(0, BigInt(size), true);
+    this.#call(OP_EXPECT, bytes);
+  }
+
   /** Feed the next piece of the file, a `Uint8Array` of at most `MAX_PIECE` bytes. */
   push(bytes) {
     this.#call(OP_PUSH, bytes);
@@ -56,10 +65,13 @@ export class Core {
 
   /**
    * Set the phoneme model that later analyses run: the bytes of a model file
-   * of tools/phonemes. Returns the model's own description.
+   * or of a reader file of tools/phonemes. Returns the model's own description.
+   * A file larger than one piece goes in pieces.
    */
   model(bytes) {
-    return JSON.parse(decoder.decode(this.#call(OP_MODEL, bytes)));
+    let at = 0;
+    for (; bytes.length - at > MAX_PIECE; at += MAX_PIECE) this.#call(OP_MODEL_PIECE, bytes.subarray(at, at + MAX_PIECE));
+    return JSON.parse(decoder.decode(this.#call(OP_MODEL, bytes.subarray(at))));
   }
 
   /** Set the word list looked for in the phoneme scores. Returns the number of entries. */
@@ -123,6 +135,7 @@ export async function analyse({ name, size, read, progress = () => true, piece =
     if (words) core.words(words);
   }
   core.start(name);
+  core.expect(size);
   let done = 0;
   while (done < size) {
     const bytes = await read(done, Math.min(piece, size - done));

@@ -1,7 +1,7 @@
 Recording inspector
 ===================
 
-A page that measures a 16-bit PCM WAV file inside the browser. The file a
+A page that measures a recording (WAV, FLAC or MP3) inside the browser. The file a
 visitor chooses is not uploaded: the page's security policy forbids it every
 network connection, and the analysis module has no access to the network.
 
@@ -24,9 +24,52 @@ the archive's word lists.
 The model gives candidates, not transcriptions. Its figures and limits are in
 the page, under "About the model".
 
+The larger reader
+-----------------
+
+phoneme_reader.js, which the page loads only when a visitor asks for it, holds
+two things.
+
+Its reading layers were trained by this project on the same UCLA recordings
+and word lists, and are offered under the same terms as the model above
+(Creative Commons Attribution-NonCommercial 2.0 Generic, attribution to the
+UCLA Phonetics Lab Archive).
+
+Its encoder is part of the encoder of OpenAI's Whisper "tiny" model
+(https://github.com/openai/whisper; Radford et al. 2022, "Robust Speech
+Recognition via Large-Scale Weak Supervision", arXiv:2212.04356): the
+description inside the file says which of its blocks. Its numbers are stored
+in 16 bits and are otherwise unchanged. Whisper's licence:
+
+    MIT License
+
+    Copyright (c) 2022 OpenAI
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
 Everything else
 ---------------
 
 The page's own code (HTML, CSS, JavaScript, and the analysis module compiled
 from Rust) is original work of this project. It is under the MIT licence: see LICENSE.txt.
+
+The analysis module also contains the FLAC and MP3 decoders of symphonia
+0.5.5 (https://github.com/pdeljanov/Symphonia), under the Mozilla Public
+License 2.0 (https://mozilla.org/MPL/2.0/); their source is at that address.
 

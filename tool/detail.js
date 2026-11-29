@@ -4,9 +4,21 @@
 
 import { FRAME_S, clock, prepare } from "./draw.js";
 
-/** Seconds between two rows of phoneme scores, and the time of the first row. */
+/** Seconds between two rows of phoneme scores. */
 export const STEP_S = 0.02;
+/** The time the first row is centred on, for the small model. A reader file says its own (`first_row_s`). */
 export const FIRST_S = 0.0125;
+let firstS = FIRST_S;
+
+/** Say where the first row of the scores on screen is centred; anything but a number means the small model's. */
+export function setFirstRow(seconds) {
+  firstS = typeof seconds === "number" && Number.isFinite(seconds) ? seconds : FIRST_S;
+}
+
+/** The time a row of scores is centred on. */
+export function rowTime(row) {
+  return firstS + row * STEP_S;
+}
 
 /** The scores of a row: "nothing new", then the eleven phonemes. */
 export const OUTPUTS = ["_", "p", "t", "k", "ʔ", "b", "g", "s", "h", "a", "i", "o"];
@@ -15,7 +27,7 @@ const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
 /** The row of scores nearest to a time. */
 export function rowAt(seconds) {
-  return Math.max(0, Math.round((seconds - FIRST_S) / STEP_S));
+  return Math.max(0, Math.round((seconds - firstS) / STEP_S));
 }
 
 /** Lowest and highest sample per pixel column over all channels, for the window. */
@@ -55,7 +67,7 @@ export function drawScores(canvas, { scores, start, span }, colors) {
   const first = Math.max(0, rowAt(start) - 1);
   const last = Math.min(rows - 1, rowAt(start + span) + 1);
   for (let row = first; row <= last; row++) {
-    const x = ((FIRST_S + row * STEP_S - STEP_S / 2 - start) / span) * width;
+    const x = ((rowTime(row) - STEP_S / 2 - start) / span) * width;
     for (let phoneme = 1; phoneme <= lanes; phoneme++) {
       const score = scores[row * OUTPUTS.length + phoneme];
       if (score < 8) continue; // under 3 %
@@ -163,6 +175,15 @@ export function drawWords(canvas, { words, start, span, active, verdict = () => 
     start: word.start - 0.04, end: word.end + 0.06, title: word.phonemes, subtitle: word.gloss, active: word === active, mark: verdict(word), item: word,
   }));
   return drawBoxes(canvas, { items, start, span }, colors).map(({ left, right, item }) => ({ left, right, word: item }));
+}
+
+/** Proposals offered for review, with the entry as the list writes it and the person's verdict. `active` is an id or null. */
+export function drawProposals(canvas, { proposals, verdict, active, start, span }, colors) {
+  const items = proposals.map((proposal) => ({
+    start: proposal.start_s, end: proposal.end_s, title: proposal.text, subtitle: proposal.written || proposal.gloss,
+    active: proposal.id === active, mark: verdict(proposal.id), item: proposal.id,
+  }));
+  return drawBoxes(canvas, { items, start, span }, colors).map(({ left, right, item }) => ({ left, right, id: item }));
 }
 
 /** The transcribed stretches of an annotation document, with their translation. `chosen` is an index or -1. */

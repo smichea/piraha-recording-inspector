@@ -94,6 +94,8 @@ export function createPhonemeView({ player, seek, playSpan }) {
           `${(100 * held.words_exactly_right).toFixed(0)} % of those words read exactly as the list writes them.`,
       );
     }
+    // A description may give that sentence itself (a reader measured on other words than the model).
+    if (!held) add("Speakers kept apart", about.speakers_kept_apart);
     add("Word candidates", about.word_candidates);
     add("Other recordings", about.other_recordings);
     add("Word list", entries > 0 ? `${entries.toLocaleString("en-US")} entries. ${about.word_list ?? ""}` : "");

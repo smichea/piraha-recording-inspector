@@ -11,6 +11,7 @@ import {
   themeColors,
 } from "./draw.js";
 import { createAnnotationView } from "./annotate.js";
+import { setFirstRow } from "./detail.js";
 import { createPhonemeView } from "./phonemes.js";
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +34,7 @@ const view = {
   stopAt: null, // where a stretch being played ends
   loopFrom: null, // where that stretch began
   model: null, // the phoneme model's own description, when the page has one
+  again: false, // the recording on screen is to be read again once the other model is loaded
 };
 
 function setState(state, status) {
@@ -57,10 +59,24 @@ const worker = new Worker(URL.createObjectURL(new Blob([workerSource], { type: "
 worker.addEventListener("message", ({ data }) => {
   if (data.type === "ready") {
     view.model = data.model;
+    setFirstRow(data.model?.first_row_s);
     annotationView.setModel(data.modelSha ?? null);
     phonemeView.describe(data.model, data.words);
     $("model-line").hidden = !data.model;
+    // A larger reader, when this copy of the page has one: offered, never loaded unasked.
+    $("reader-line").hidden = !data.reader;
+    $("use-reader").checked = Boolean(data.usingReader);
+    $("use-reader").disabled = false;
+    if (data.reader) {
+      $("reader-note").textContent =
+        `${(data.reader.bytes / 1e6).toFixed(0)} MB to load, and the analysis then takes much longer ` +
+        "(up to half as long as the recording lasts). It reads better; see “About the model” once it is loaded.";
+    }
     setState("ready", "Ready.");
+    if (data.problem) showError(data.problem);
+    // The recording on screen was read with the other model: read it again.
+    if (view.again && view.file && !data.problem) analyse(view.file, true);
+    view.again = false;
   } else if (data.type === "failed") {
     setState("failed", "");
     showError(`The analysis module could not start: ${data.message}`);
@@ -82,9 +98,9 @@ worker.addEventListener("error", () => {
   showError("The analysis module could not start. If audio_core_wasm.js is missing, run tools/web/build.sh.");
 });
 
-function analyse(file) {
+function analyse(file, sure = false) {
   if (root.dataset.state === "loading" || root.dataset.state === "failed") return;
-  if (annotationView.unsaved() && !confirm("Your annotations of this recording are not saved. Analyse another file and lose them?")) return;
+  if (!sure && annotationView.unsaved() && !confirm("Your annotations of this recording are not saved. Analyse another file and lose them?")) return;
   view.request += 1;
   view.file = file;
   view.started = performance.now();
@@ -109,6 +125,25 @@ function showProgress(done, total) {
   $("bar").value = total > 0 ? done / total : 0;
   $("progress-text").textContent = `${megabytes(done)} of ${megabytes(total)} MB · ${elapsed.toFixed(1)} s`;
 }
+
+$("use-reader").addEventListener("change", (event) => {
+  const box = event.target;
+  if (root.dataset.state === "loading" || root.dataset.state === "failed") {
+    box.checked = !box.checked;
+    return;
+  }
+  if (annotationView.unsaved() && !confirm("Your annotations of this recording are not saved. Change the model and lose them?")) {
+    box.checked = !box.checked;
+    return;
+  }
+  view.request += 1; // an analysis under way is dropped
+  view.again = view.file !== null;
+  $("progress").hidden = true;
+  $("error").hidden = true;
+  box.disabled = true;
+  setState("loading", box.checked ? "Loading the larger reader…" : "Going back to the small model…");
+  worker.postMessage({ type: "use", reader: box.checked });
+});
 
 $("cancel").addEventListener("click", () => {
   view.request += 1;
@@ -427,7 +462,7 @@ function buildSummary(summary) {
         ["SHA-256", summary.sha256, "mono"],
         [
           "Format",
-          `${wav.bits_per_sample}-bit PCM · ${count(wav.sample_rate)} Hz · ${wav.channels} channel${wav.channels > 1 ? "s" : ""}`,
+          `${summary.source_format ? `${summary.source_format}${summary.lossy ? " (a lossy format: the decoded sound is measured)" : ""}, analysed as 16 bits` : "16-bit PCM"} · ${count(wav.sample_rate)} Hz · ${wav.channels} channel${wav.channels > 1 ? "s" : ""}`,
         ],
         ["Duration", `${span(view.duration)} (${count(wav.sample_frames)} sample frames)`],
       ],

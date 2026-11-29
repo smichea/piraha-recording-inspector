@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="News of the project: how the first Pirahã phoneme model was built on 22 November 2026.">
+<meta name="description" content="News of the project: a larger reader on request (29 November 2026), and how the first Pirahã phoneme model was built.">
 <title>News · Pirahã recording tools</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="site.css">
@@ -22,6 +22,50 @@
 <main>
 <div class="prose">
   <h1>News</h1>
+
+  <article class="news-item" id="2026-11-29-larger-reader">
+    <p class="dated">29 November 2026</p>
+    <h2>A larger reader, on request: far fewer errors, on connected speech too</h2>
+    <p class="lede">The <a href="tool/">recording inspector</a> can now read a recording with a second, larger
+      reader. On single words of speakers it never heard it makes 17 % phoneme errors where the small model makes
+      27 %. It is still a machine's reading, measured against labels made by machine.</p>
+    <p>Tick “Read with the larger reader” at the top of the inspector. The page then loads about 12 MB more, from this
+      site and nowhere else, and reads your recording again. Reading takes much longer: about a quarter of the
+      recording's length on our test machine, where the small model needs less than a second. The small model
+      stays the one the page opens with.</p>
+    <h3>What it is</h3>
+    <p>The small model learnt everything it knows from about forty minutes of Pirahã word lists. The larger reader
+      starts from a network that has already listened to a great deal of speech: the first two blocks of the
+      encoder of <a href="https://github.com/openai/whisper">Whisper tiny</a>, a speech recogniser published by
+      OpenAI under the MIT licence and trained on 680,000 hours in many languages (as far as is known, none of it
+      Pirahã). Those blocks are used unchanged. On top of them sit three small reading layers trained by this
+      project on the same UCLA word lists as before, each word alone and also two to four words joined without
+      the pause between them. The three read together.</p>
+    <h3>What it is worth</h3>
+    <ul>
+      <li>Single words of two speakers kept apart: 17 % phoneme errors, where the small model makes 27 %.</li>
+      <li>Three such words joined without a pause: 14 %, against 33 %.</li>
+      <li>The one recording of connected speech we can score, a story of the MIT corpus: the edit distance to
+        the transcription is 40 % of its length, against 50 %. That transcription gives underlying forms, so
+        both figures overstate the errors.</li>
+      <li>Word candidates, on three recordings of two other speakers: it finds 38 of 46 placed words where the
+        small model finds 22, and in both cases about four candidates in ten are right.</li>
+    </ul>
+    <p>Three cautions. The labels behind every figure were placed by machine, not by a person. The recordings of
+      the speakers kept apart and the story were looked at three times while the reader was made, so the
+      figures may flatter it a little. And 40 % on connected speech is far from a transcription: the reader
+      proposes, a person who knows the language decides.</p>
+    <h3>What did not help</h3>
+    <p>Before this we tried to make the small model better by itself: other kinds of small network, a wider
+      one, more context, training on joined words, and training on a larger reader's reading of some twenty minutes
+      of untranscribed speech. Joined words helped on joined words (33 % to 23 %) and not on the story; nothing
+      else gave a clear gain. Larger pretrained encoders (20 and 300 million weights) did not read words clearly
+      better than this one, which has under 5 million.</p>
+    <h3>Also new in the inspector</h3>
+    <p>It now opens FLAC and MP3 files and WAV files of 8, 24 and 32 bits, besides 16-bit WAV. An annotation
+      file can carry proposals, such as a machine's reading made elsewhere, on their own lane; and candidates
+      can be reviewed one after the other by keyboard.</p>
+  </article>
 
   <article class="news-item" id="2026-11-27-annotations">
     <p class="dated">27 November 2026</p>
