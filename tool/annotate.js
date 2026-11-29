@@ -5,11 +5,12 @@
 // that keep this work: the page stores nothing itself (see annotations.js).
 
 import * as annotations from "./annotations.js";
-import { drawIntervals } from "./detail.js";
+import { drawIntervals, drawProposals } from "./detail.js";
 import { clock } from "./draw.js";
 import { eaf } from "./export_eaf.js";
 import { textGrid } from "./export_textgrid.js";
 import { phonemesOf, vowelMarksOf } from "./orthography.js";
+import { createQueue } from "./review.js";
 
 const $ = (id) => document.getElementById(id);
 const ACUTE = "́";
@@ -40,6 +41,7 @@ export function createAnnotationView({ player, detail, playSpan, download }) {
     chosen: -1, // the stretch chosen in the lane
     editing: null, // null, "new", or the index of the stretch in the editor
     boxes: [],
+    queue: null, // the review under way, if any
   };
 
   const unsaved = () => state.doc !== null && annotations.serialise(state.doc) !== state.saved;
@@ -72,6 +74,7 @@ export function createAnnotationView({ player, detail, playSpan, download }) {
     state.saved = annotations.serialise(state.doc);
     state.selection = null;
     state.chosen = -1;
+    stopReview();
     closeEditor();
     message(null);
     refresh();
@@ -106,6 +109,12 @@ export function createAnnotationView({ player, detail, playSpan, download }) {
       ? `Selected: ${clock(selection.start, 0.01)} to ${clock(selection.end, 0.01)}.`
       : "Hold Shift and drag over the plots to select a stretch.";
     reviewed();
+    const hasProposals = doc.proposals.length > 0;
+    $("detail-proposals").hidden = $("proposal-lane-label").hidden = !hasProposals;
+    $("review-items").querySelector("option[value=proposals]").disabled = !hasProposals;
+    if (hasProposals && $("review-items").dataset.chosen !== "yes") $("review-items").value = "proposals";
+    if (!hasProposals) $("review-items").value = "candidates";
+    showReview();
     detail.render();
   }
 
@@ -120,6 +129,14 @@ export function createAnnotationView({ player, detail, playSpan, download }) {
     if (!state.doc) return;
     state.window = window;
     state.boxes = drawIntervals($("detail-transcription"), { intervals: state.doc.intervals, chosen: state.chosen, ...window }, colors);
+    if (state.doc.proposals.length > 0) {
+      const current = state.queue?.current();
+      drawProposals(
+        $("detail-proposals"),
+        { proposals: state.doc.proposals, verdict: (id) => annotations.proposalVerdict(state.doc, id), active: current?.kind === "proposal" ? current.id : null, ...window },
+        colors,
+      );
+    }
     const overlay = $("selection");
     const { selection } = state;
     overlay.hidden = selection === null || selection.end <= window.start || selection.start >= window.start + window.span;
@@ -312,9 +329,160 @@ export function createAnnotationView({ player, detail, playSpan, download }) {
 
   // ----------------------------------------------------------------- keys
 
+  // --------------------------------------------------------------- review
+
+  /** The items to review: the word candidates shown, or the proposals of the document. */
+  function reviewItems() {
+    if ($("review-items").value === "proposals") {
+      return state.doc.proposals.map((proposal) => ({ key: `p:${proposal.id}`, kind: "proposal", id: proposal.id, start: proposal.start_s, end: proposal.end_s }));
+    }
+    return (detail.candidates().words ?? []).map((word) => ({
+      key: `c:${word.start}:${word.end}:${word.phonemes}`, kind: "candidate", word, start: word.start, end: word.end,
+    }));
+  }
+
+  const itemVerdict = (item) =>
+    item.kind === "proposal" ? annotations.proposalVerdict(state.doc, item.id) : annotations.verdictOf(state.doc, candidate(item.word));
+
+  /** The stretch of the current item, as played: a corrected proposal at its new times, with the sound around it. */
+  function itemSpan() {
+    const item = state.queue?.current();
+    if (!item) return null;
+    const pad = Number($("review-pad").value);
+    const proposal = item.kind === "proposal" ? state.doc.proposals.find((p) => p.id === item.id) : null;
+    const [start, end] = proposal ? [proposal.start_s, proposal.end_s] : [item.start, item.end];
+    return [Math.max(0, start - pad), Math.min(state.doc.recording.duration_s, end + pad)];
+  }
+
+  function playItem() {
+    const span = itemSpan();
+    if (span) playSpan(...span);
+  }
+
+  function startReview() {
+    state.queue = createQueue({ items: reviewItems(), verdictOf: itemVerdict, unjudgedOnly: !$("review-all").checked });
+    if (state.queue.start() === null) {
+      state.queue = null;
+      message("Nothing to review here: every item is judged, or there is none.");
+      refresh();
+      return;
+    }
+    message(null);
+    refresh();
+    $("review-panel").focus();
+    playItem();
+  }
+
+  function stopReview() {
+    state.queue?.stop();
+    state.queue = null;
+    $("review-panel").hidden = true;
+  }
+
+  function judge(verdict) {
+    const item = state.queue?.current();
+    if (!item) return;
+    const done = change(() => {
+      if (item.kind === "proposal") annotations.setProposalVerdict(state.doc, item.id, verdict);
+      else annotations.setVerdict(state.doc, candidate(item.word), verdict);
+    });
+    if (!done) return;
+    if (item.kind === "candidate") detail.filter();
+    if (state.queue.advance() === null) {
+      stopReview();
+      message(null);
+      $("review-position-final").textContent = "Review finished: every item of the list has been reviewed.";
+      refresh();
+      return;
+    }
+    refresh();
+    playItem();
+  }
+
+  function goBack() {
+    state.queue?.back();
+    refresh();
+    playItem();
+  }
+
+  /** The panel: which item, what the list says about it, where the review stands. */
+  function showReview() {
+    const panel = $("review-panel");
+    const item = state.queue?.current();
+    panel.hidden = !item;
+    if (!item) return;
+    $("review-position-final").textContent = "";
+    let title;
+    let context = "";
+    if (item.kind === "proposal") {
+      const proposal = state.doc.proposals.find((p) => p.id === item.id);
+      const where = proposal.list !== null ? ` · list ${proposal.list}, entry ${proposal.entry}` : "";
+      title = `${proposal.written || proposal.text}${proposal.gloss ? ` “${proposal.gloss}”` : ""}${where}`;
+      const around = proposal.context.map((c) => `${c.entry ?? ""} ${c.written}${c.gloss ? ` “${c.gloss}”` : ""}`.trim());
+      context = [
+        `${clock(proposal.start_s, 0.01)} to ${clock(proposal.end_s, 0.01)}`,
+        proposal.placed_start_s !== undefined ? `corrected; placed at ${clock(proposal.placed_start_s, 0.01)} to ${clock(proposal.placed_end_s, 0.01)}` : "",
+        around.length ? `in the list around it: ${around.join(" · ")}` : "",
+        proposal.source ? `from: ${proposal.source}` : "",
+      ].filter(Boolean).join(" — ");
+    } else {
+      title = `${item.word.phonemes}${item.word.gloss ? ` “${item.word.gloss}”` : ""}`;
+      context = `${clock(item.start, 0.01)} to ${clock(item.end, 0.01)} — word candidate of the model, fit ${item.word.fit.toFixed(2)}`;
+    }
+    const given = itemVerdict(item);
+    $("review-item").textContent = title;
+    $("review-context").textContent = context;
+    for (const verdict of annotations.VERDICTS) $(`review-${verdict}`).setAttribute("aria-pressed", String(given === verdict));
+    $("review-correct").hidden = item.kind !== "proposal";
+    $("review-correct").disabled = state.selection === null;
+    const counts = state.queue.counts();
+    $("review-position").textContent =
+      `Item ${counts.number} of ${counts.total} · ${counts.right} right, ${counts.wrong} wrong, ${counts.unsure} unsure · ${counts.left} left` +
+      (given ? ` · this one: ${given}` : "");
+    const span = itemSpan();
+    Object.assign(panel.dataset, { position: String(counts.number), start: String(span[0]), end: String(span[1]) });
+  }
+
+  /** Keys of the review, from the detail view or the panel. True when used. */
+  function reviewKey(event) {
+    if (!state.queue?.current() || event.ctrlKey || event.metaKey || event.altKey) return false;
+    const verdict = { y: "right", n: "wrong", u: "unsure" }[event.key.toLowerCase()];
+    if (verdict) judge(verdict);
+    else if (event.key === "r" || event.key === "R" || event.key === " ") playItem();
+    else if (event.key === "Backspace") goBack();
+    else if (event.key === "Escape") {
+      stopReview();
+      refresh();
+    } else return false;
+    return true;
+  }
+
+  $("review-start").addEventListener("click", startReview);
+  $("review-stop").addEventListener("click", () => {
+    stopReview();
+    refresh();
+  });
+  $("review-again").addEventListener("click", playItem);
+  $("review-back").addEventListener("click", goBack);
+  for (const verdict of annotations.VERDICTS) $(`review-${verdict}`).addEventListener("click", () => judge(verdict));
+  $("review-items").addEventListener("change", () => {
+    $("review-items").dataset.chosen = "yes";
+    stopReview();
+    refresh();
+  });
+  $("review-correct").addEventListener("click", () => {
+    const item = state.queue?.current();
+    if (item?.kind !== "proposal" || state.selection === null) return;
+    change(() => annotations.correctProposal(state.doc, item.id, state.selection.start, state.selection.end));
+  });
+  $("review-panel").addEventListener("keydown", (event) => {
+    if (reviewKey(event)) event.preventDefault();
+  });
+
   /** A key pressed in the detail view. True when it was this view's. */
   function key(event) {
     if (!state.doc || event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (reviewKey(event)) return true;
     const word = detail.active();
     const verdict = { y: "right", n: "wrong", u: "unsure" }[event.key];
     if (verdict && word) setVerdict(word, verdict);
@@ -363,6 +531,8 @@ export function createAnnotationView({ player, detail, playSpan, download }) {
     state.saved = annotations.serialise(opened);
     state.selection = null;
     state.chosen = -1;
+    stopReview();
+    $("review-items").dataset.chosen = "";
     closeEditor();
     detail.filter();
     refresh();

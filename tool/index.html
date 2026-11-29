@@ -14,16 +14,19 @@
 <header class="top">
   <p><a href="../">← Pirahã recording tools</a> · <a href="../news.html">News</a> · <a href="../terms.html">Terms</a></p>
   <h1>Recording inspector</h1>
-  <p class="lede">Signal measurements of a 16-bit PCM WAV file, computed inside this page.
+  <p class="lede">Signal measurements of a WAV, FLAC or MP3 file, computed inside this page.
     The file is not uploaded: the page's security policy blocks every network connection.</p>
   <p id="model-line" class="lede" hidden>For recordings of Pirahã, the page also shows phoneme and word
     candidates from an experimental model. They are a machine's reading of the sound, not a transcription.</p>
+  <p id="reader-line" class="lede" hidden>
+    <label><input id="use-reader" type="checkbox"> Read with the larger reader.</label>
+    <span id="reader-note" class="hint"></span></p>
 </header>
 
 <main>
   <section class="chooser" aria-label="File">
-    <label class="button" for="file">Choose a WAV file</label>
-    <input id="file" class="visually-hidden" type="file" accept=".wav,.wave,audio/wav,audio/x-wav">
+    <label class="button" for="file">Choose a recording</label>
+    <input id="file" class="visually-hidden" type="file" accept=".wav,.wave,.flac,.mp3,audio/wav,audio/x-wav,audio/flac,audio/mpeg">
     <span class="hint">or drop one anywhere on this page</span>
     <span id="status" class="status" role="status">Starting the analysis module…</span>
   </section>
@@ -66,8 +69,8 @@
     <section id="phonemes" class="phonemes" aria-labelledby="phonemes-title" hidden>
       <h3 id="phonemes-title">Detail<span id="detail-title-model">: phoneme and word candidates
         <span class="tag">experimental</span></span></h3>
-      <p id="model-note" class="note">The words, the phonemes and the rows of scores are what a small model,
-        trained on Pirahã word lists, reads in the sound. It assumes the recording is Pirahã speech and has no
+      <p id="model-note" class="note">The words, the phonemes and the rows of scores are what a model
+        trained on Pirahã word lists reads in the sound. It assumes the recording is Pirahã speech and has no
         notion of tone: it does not use the periodicity candidates. Those and the envelope are measurements of
         the signal and do not come from the model. Nothing here was checked by a person.</p>
 
@@ -89,6 +92,7 @@
       <div class="timeline">
         <div class="labels" aria-hidden="true">
           <div class="label-words">Transcription</div>
+          <div id="proposal-lane-label" class="label-words" hidden>Proposals</div>
           <div id="word-lane-label" class="label-words">Words</div>
           <div id="letter-lane-label" class="label-letters">Phonemes</div>
           <div id="score-labels" class="label-scores"></div>
@@ -99,6 +103,7 @@
         <div id="detail" class="plots" tabindex="0" role="group"
              aria-label="Detail. Click to move the playback position, or on a word candidate to hear it; arrow keys move by a tenth of a second; plus and minus change the stretch shown. Shift and drag selects a stretch; the keys [ and ] set its start and end at the playback position, T transcribes it, L switches looping. With a word candidate chosen, Y, N and U mark it right, wrong or unsure. The periodicity candidates drawn here are the rows of the result file f0.tsv.">
           <canvas id="detail-transcription" class="plot-words"></canvas>
+          <canvas id="detail-proposals" class="plot-words" hidden></canvas>
           <canvas id="detail-words" class="plot-words"></canvas>
           <canvas id="detail-letters" class="plot-letters"></canvas>
           <canvas id="detail-scores" class="plot-scores"></canvas>
@@ -115,6 +120,39 @@
         <div class="annotation-tools">
           <button id="add-interval" type="button" disabled>Transcribe the selection</button>
           <span id="selection-text" class="hint">Hold Shift and drag over the plots to select a stretch.</span>
+        </div>
+        <div id="review" class="review">
+          <div class="annotation-tools">
+            <label class="inline">Review
+              <select id="review-items" aria-label="What to review">
+                <option value="candidates">the word candidates shown</option>
+                <option value="proposals">the proposals of the opened file</option>
+              </select>
+            </label>
+            <label class="inline"><input id="review-all" type="checkbox"> also those already judged</label>
+            <label class="inline">Sound around each
+              <select id="review-pad" aria-label="Sound played before and after each item">
+                <option value="0">0 s</option><option value="0.25" selected>0.25 s</option><option value="0.5">0.5 s</option>
+              </select>
+            </label>
+            <button id="review-start" type="button">Start review</button>
+          </div>
+          <div id="review-panel" class="review-panel" tabindex="0" hidden
+               aria-label="Review. Y right, N wrong, U unsure, R or Space to hear it again, Backspace to go back, Escape to end.">
+            <p id="review-item" class="review-item"></p>
+            <p id="review-context" class="hint"></p>
+            <div class="annotation-tools">
+              <button id="review-right" type="button" data-verdict="right">✓ Right (Y)</button>
+              <button id="review-wrong" type="button" data-verdict="wrong">✗ Wrong (N)</button>
+              <button id="review-unsure" type="button" data-verdict="unsure">? Unsure (U)</button>
+              <button id="review-again" type="button">Hear again (R)</button>
+              <button id="review-back" type="button">Back</button>
+              <button id="review-correct" type="button" hidden>Use the selection as its times</button>
+              <button id="review-stop" type="button">End review</button>
+            </div>
+            <p id="review-position" class="hint" role="status"></p>
+          </div>
+          <p id="review-position-final" class="hint" role="status"></p>
         </div>
         <form id="interval-editor" class="interval-editor" hidden>
           <label>From <input id="interval-start" type="number" step="0.01" min="0" required> s</label>

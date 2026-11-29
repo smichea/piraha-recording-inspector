@@ -7,7 +7,7 @@
 // ELAN has no point tier: a phoneme candidate is the 20 ms around its time.
 // Times are whole milliseconds.
 
-import { verdictOf } from "./annotations.js";
+import { proposalVerdict, verdictOf } from "./annotations.js";
 
 const escaped = (text) =>
   String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replace(/\s+/g, " ");
@@ -78,6 +78,13 @@ export function eaf(doc, { words = null, letters = null, date }) {
     );
   }
   if (letters) tiers.push(...aligned("phoneme candidates", letters.map((l) => [l.time - 0.01, l.time + 0.01, l.phoneme]), []));
+  if (doc.proposals.length > 0) {
+    tiers.push(
+      ...aligned("proposals", doc.proposals.map((p) => [p.start_s, p.end_s, p.text]), [
+        ["proposal verdict", doc.proposals.map((p) => proposalVerdict(doc, p.id) ?? "")],
+      ]),
+    );
+  }
 
   const media = `./${escaped(doc.recording.filename || "recording.wav")}`;
   const lines = [

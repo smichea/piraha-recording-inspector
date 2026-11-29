@@ -6,9 +6,10 @@
 //   source                                "candidate" where the text was copied from a word candidate
 //   word candidates, candidate gloss, verdict   the candidates given, with the person's verdicts
 //   phoneme candidates                    a point tier, one point per candidate
-// The last four exist only when candidates are given.
+//   proposals, proposal verdict           stretches offered for review (an alignment's words) and the verdicts
+// The candidate tiers exist only when candidates are given, the proposal tiers only when there are proposals.
 
-import { verdictOf } from "./annotations.js";
+import { proposalVerdict, verdictOf } from "./annotations.js";
 
 const number = (seconds) => seconds.toFixed(6);
 const quoted = (text) => `"${String(text).replaceAll('"', '""').replace(/\s+/g, " ")}"`;
@@ -90,6 +91,12 @@ export function textGrid(doc, { words = null, letters = null } = {}) {
     );
   }
   if (letters) tiers.push(pointTier("phoneme candidates", letters.map((l) => [l.time, l.phoneme]), duration));
+  if (doc.proposals.length > 0) {
+    tiers.push(
+      intervalTier("proposals", doc.proposals.map((p) => [p.start_s, p.end_s, p.text]), duration),
+      intervalTier("proposal verdict", doc.proposals.map((p) => [p.start_s, p.end_s, proposalVerdict(doc, p.id) ?? ""]), duration),
+    );
+  }
   const lines = [
     'File type = "ooTextFile"',
     'Object class = "TextGrid"',
